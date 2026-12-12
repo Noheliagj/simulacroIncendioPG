@@ -23,6 +23,9 @@ public class SaludJugador : MonoBehaviour
     float vida;
     float tiempoEnLlamas;   // segundos que le quedan ardiendo
     bool derrotado;
+
+    public float VidaActual => vida;
+    public float VidaMaxima => vidaMaxima;
  
     void Start()
     {
@@ -120,6 +123,7 @@ public class SaludJugador : MonoBehaviour
         llamasEnVista.Stop();
         sonidoQuemadura.Stop();
         mensajeFinal.SetActive(true);
+        GestorEvacuacionHUD.Instancia?.FinalizarSimulacro(false);
         Debug.Log("El jugador se quemó.");
     }
 }

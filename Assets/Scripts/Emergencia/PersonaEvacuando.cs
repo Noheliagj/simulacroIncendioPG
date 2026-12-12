@@ -43,7 +43,45 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
     [SerializeField] float radioLlegadaEncuentro = 4.5f;
 
     static readonly List<Vector3> salidasPlantaBaja = new List<Vector3>();
+    static readonly List<PersonaEvacuando> todosNPCs = new List<PersonaEvacuando>();
     static bool salidasCacheado;
+
+    public static void ResetearCache()
+    {
+        salidasCacheado = false;
+        salidasPlantaBaja.Clear();
+        todosNPCs.Clear();
+    }
+
+    public static void NotificarSalidaBloqueada(Vector3 posBloqueada, Vector3 posAlternativa)
+    {
+        for (int i = salidasPlantaBaja.Count - 1; i >= 0; i--)
+        {
+            if (Vector3.Distance(salidasPlantaBaja[i], posBloqueada) < 8f)
+            {
+                salidasPlantaBaja.RemoveAt(i);
+            }
+        }
+
+        if (NavMesh.SamplePosition(new Vector3(posAlternativa.x, 0f, posAlternativa.z), out NavMeshHit hit, 5f, NavMesh.AllAreas))
+        {
+            posAlternativa = hit.position;
+        }
+
+        foreach (PersonaEvacuando npc in todosNPCs)
+        {
+            if (npc == null || npc.agente == null || !npc.agente.isOnNavMesh)
+            {
+                continue;
+            }
+
+            if (npc.estado == EstadoNPC.EvacuandoHaciaSalida && Vector3.Distance(npc.salidaObjetivo, posBloqueada) < 8f)
+            {
+                npc.salidaObjetivo = posAlternativa;
+                npc.agente.SetDestination(posAlternativa);
+            }
+        }
+    }
 
     NavMeshAgent agente;
     GestorEmergencia gestorEmergencia;
@@ -76,6 +114,7 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
 
     void Awake()
     {
+        todosNPCs.Add(this);
         agente = GetComponent<NavMeshAgent>();
         if (agente != null)
         {
@@ -86,6 +125,11 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
             posicionCuerpo = cuerpo.localPosition;
         }
         posicionInicial = transform.position;
+    }
+
+    void OnDestroy()
+    {
+        todosNPCs.Remove(this);
     }
 
     void Start()
