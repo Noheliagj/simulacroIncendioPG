@@ -1,32 +1,326 @@
-using Unity.VisualScripting;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
-public class PersonaEvacuando : MonoBehaviour
+// Controla el comportamiento de cada NPC antes y durante la emergencia:
+// - Normal: patrulla su piso antes de la alarma; al sonar, busca la salida más cercana y va a punto_encuentro.
+// - Desorientado: tras la alarma se queda confundido hasta que el jugador presiona [E] para guiarlo.
+// - Herido: pide ayuda y sigue al jugador al presionar [E] hasta llegar a punto_encuentro.
+public class PersonaEvacuando : MonoBehaviour, IInteractable
 {
+    public enum TipoNPC
+    {
+        Normal,
+        Desorientado,
+        Herido
+    }
+
+    enum EstadoNPC
+    {
+        Patrullando,
+        Confundido,
+        HeridoEsperando,
+        EvacuandoHaciaSalida,
+        EvacuandoHaciaEncuentro,
+        SiguiendoJugador,
+        ASalvo
+    }
+
+    [Header("Identidad y Referencias")]
+    [SerializeField] TipoNPC tipo = TipoNPC.Normal;
     [SerializeField] Transform puntoEncuentro;
     [SerializeField] Transform cuerpo;
     [SerializeField] float alturaRebote = 0.12f;
     [SerializeField] float pasosPorSegundo = 3f;
 
+    [Header("Patrulla Previa")]
+    [SerializeField] float radioPatrulla = 4.5f;
+    [SerializeField] float esperaPatrullaMin = 1.5f;
+    [SerializeField] float esperaPatrullaMax = 4f;
+
+    [Header("Rescate y Evacuación")]
+    [SerializeField] float distanciaSeguirJugador = 2.2f;
+    [SerializeField] float radioLlegadaEncuentro = 4.5f;
+
+    static readonly List<Vector3> salidasPlantaBaja = new List<Vector3>();
+    static bool salidasCacheado;
+
     NavMeshAgent agente;
-    Vector3 positionCuerpo;
+    GestorEmergencia gestorEmergencia;
+    Vector3 posicionCuerpo;
+    Vector3 posicionInicial;
+    Vector3 destinoEncuentro;
+    Vector3 salidaObjetivo;
+    Transform objetivoJugador;
+    EstadoNPC estado;
+    float temporizadorPatrulla;
+    float temporizadorSeguir;
+    bool emergenciaProcesada;
+    bool contado;
+
+    public string MensajeInteraccion
+    {
+        get
+        {
+            if (estado == EstadoNPC.Confundido)
+            {
+                return "Presiona [E] para guiar hacia punto de encuentro";
+            }
+            if (estado == EstadoNPC.HeridoEsperando)
+            {
+                return "Presiona [E] para rescatar persona herida";
+            }
+            return string.Empty;
+        }
+    }
 
     void Awake()
     {
         agente = GetComponent<NavMeshAgent>();
-        positionCuerpo = cuerpo.localPosition;
+        if (agente != null)
+        {
+            agente.radius = 0.3f;
+        }
+        if (cuerpo != null)
+        {
+            posicionCuerpo = cuerpo.localPosition;
+        }
+        posicionInicial = transform.position;
+    }
+
+    void Start()
+    {
+        if (puntoEncuentro == null)
+        {
+            GameObject pe = GameObject.Find("punto_encuentro");
+            if (pe != null)
+            {
+                puntoEncuentro = pe.transform;
+            }
+        }
+
+        gestorEmergencia = FindFirstObjectByType<GestorEmergencia>();
+        CachearSalidasPlantaBaja();
+
+        Vector2 offset = Random.insideUnitCircle * 3.5f;
+        Vector3 basePE = puntoEncuentro != null ? puntoEncuentro.position : new Vector3(-52.7f, 0f, -19.8f);
+        destinoEncuentro = basePE + new Vector3(offset.x, 0f, offset.y);
+
+        if (tipo == TipoNPC.Herido)
+        {
+            estado = EstadoNPC.HeridoEsperando;
+            GestorEvacuacionHUD.Instancia?.RegistrarRescatable();
+        }
+        else
+        {
+            estado = EstadoNPC.Patrullando;
+            temporizadorPatrulla = Random.Range(0.2f, esperaPatrullaMax);
+            GestorEvacuacionHUD.Instancia?.RegistrarEvacuable();
+        }
+    }
+
+    static void CachearSalidasPlantaBaja()
+    {
+        if (salidasCacheado)
+        {
+            return;
+        }
+        salidasCacheado = true;
+        salidasPlantaBaja.Clear();
+
+        GameObject[] todos = FindObjectsByType<GameObject>(FindObjectsSortMode.None);
+        foreach (GameObject go in todos)
+        {
+            if (!go.name.StartsWith("Marcador_Salida"))
+            {
+                continue;
+            }
+
+            Vector3 enSuelo = new Vector3(go.transform.position.x, 0f, go.transform.position.z);
+            if (NavMesh.SamplePosition(enSuelo, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+            {
+                salidasPlantaBaja.Add(hit.position);
+            }
+        }
     }
 
     public void Evacuar()
     {
-        agente.SetDestination(puntoEncuentro.position);
+        if (emergenciaProcesada)
+        {
+            return;
+        }
+        emergenciaProcesada = true;
+
+        if (tipo == TipoNPC.Normal)
+        {
+            IniciarRutaEvacuacion();
+        }
+        else if (tipo == TipoNPC.Desorientado)
+        {
+            estado = EstadoNPC.Confundido;
+            if (agente != null && agente.isOnNavMesh)
+            {
+                agente.ResetPath();
+            }
+        }
+    }
+
+    public void Interactuar(GameObject interactor)
+    {
+        if (estado == EstadoNPC.Confundido)
+        {
+            IniciarRutaEvacuacion();
+        }
+        else if (estado == EstadoNPC.HeridoEsperando && interactor != null)
+        {
+            objetivoJugador = interactor.transform;
+            estado = EstadoNPC.SiguiendoJugador;
+            if (agente != null && agente.isOnNavMesh)
+            {
+                agente.stoppingDistance = distanciaSeguirJugador;
+                agente.SetDestination(objetivoJugador.position);
+            }
+        }
+    }
+
+    void IniciarRutaEvacuacion()
+    {
+        if (agente == null || !agente.isOnNavMesh)
+        {
+            return;
+        }
+
+        agente.stoppingDistance = 0.5f;
+
+        if (salidasPlantaBaja.Count > 0 && ObtenerSalidaMasCercana(out salidaObjetivo))
+        {
+            float distSalida = Vector3.Distance(transform.position, salidaObjetivo);
+            float distEncuentro = Vector3.Distance(transform.position, destinoEncuentro);
+            if (distSalida < distEncuentro)
+            {
+                estado = EstadoNPC.EvacuandoHaciaSalida;
+                agente.SetDestination(salidaObjetivo);
+                return;
+            }
+        }
+
+        estado = EstadoNPC.EvacuandoHaciaEncuentro;
+        agente.SetDestination(destinoEncuentro);
+    }
+
+    bool ObtenerSalidaMasCercana(out Vector3 mejorSalida)
+    {
+        mejorSalida = Vector3.zero;
+        float mejorDist = float.MaxValue;
+        foreach (Vector3 s in salidasPlantaBaja)
+        {
+            float d = Vector3.SqrMagnitude(transform.position - s);
+            if (d < mejorDist)
+            {
+                mejorDist = d;
+                mejorSalida = s;
+            }
+        }
+        return mejorDist < float.MaxValue;
     }
 
     void Update()
     {
+        if (!emergenciaProcesada && gestorEmergencia != null && gestorEmergencia.EmergenciaIniciada)
+        {
+            Evacuar();
+        }
+
+        ActualizarEstado();
+        AnimarCuerpo();
+    }
+
+    void ActualizarEstado()
+    {
+        if (agente == null || !agente.isOnNavMesh)
+        {
+            return;
+        }
+
+        switch (estado)
+        {
+            case EstadoNPC.Patrullando:
+                if (!agente.pathPending && agente.remainingDistance <= agente.stoppingDistance + 0.1f)
+                {
+                    temporizadorPatrulla -= Time.deltaTime;
+                    if (temporizadorPatrulla <= 0f)
+                    {
+                        IrAPuntoAleatorioMismoPiso();
+                        temporizadorPatrulla = Random.Range(esperaPatrullaMin, esperaPatrullaMax);
+                    }
+                }
+                break;
+
+            case EstadoNPC.EvacuandoHaciaSalida:
+                if (Vector3.Distance(transform.position, salidaObjetivo) <= 2.5f)
+                {
+                    estado = EstadoNPC.EvacuandoHaciaEncuentro;
+                    agente.SetDestination(destinoEncuentro);
+                }
+                break;
+
+            case EstadoNPC.EvacuandoHaciaEncuentro:
+                if (!contado && puntoEncuentro != null && Vector3.Distance(transform.position, puntoEncuentro.position) <= radioLlegadaEncuentro)
+                {
+                    contado = true;
+                    estado = EstadoNPC.ASalvo;
+                    GestorEvacuacionHUD.Instancia?.NotificarEvacuado();
+                }
+                break;
+
+            case EstadoNPC.SiguiendoJugador:
+                if (puntoEncuentro != null && Vector3.Distance(transform.position, puntoEncuentro.position) <= radioLlegadaEncuentro + 1f)
+                {
+                    contado = true;
+                    estado = EstadoNPC.ASalvo;
+                    agente.stoppingDistance = 0.5f;
+                    agente.SetDestination(destinoEncuentro);
+                    GestorEvacuacionHUD.Instancia?.NotificarRescatado();
+                    return;
+                }
+
+                if (objetivoJugador != null)
+                {
+                    temporizadorSeguir -= Time.deltaTime;
+                    if (temporizadorSeguir <= 0f)
+                    {
+                        temporizadorSeguir = 0.25f;
+                        agente.SetDestination(objetivoJugador.position);
+                    }
+                }
+                break;
+        }
+    }
+
+    void IrAPuntoAleatorioMismoPiso()
+    {
+        Vector2 random2D = Random.insideUnitCircle * radioPatrulla;
+        Vector3 candidato = posicionInicial + new Vector3(random2D.x, 0f, random2D.y);
+
+        if (NavMesh.SamplePosition(candidato, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
+        {
+            if (Mathf.Abs(hit.position.y - posicionInicial.y) < 1.0f)
+            {
+                agente.SetDestination(hit.position);
+            }
+        }
+    }
+
+    void AnimarCuerpo()
+    {
+        if (cuerpo == null || agente == null || agente.speed <= 0.01f)
+        {
+            return;
+        }
+
         float rapidez = agente.velocity.magnitude / agente.speed;
-        float rebote = Mathf.Abs(Mathf.Sin(Time.time * pasosPorSegundo * Mathf.PI)) * alturaRebote * rapidez;      
-        cuerpo.localPosition = positionCuerpo + Vector3.up * rebote;
+        float rebote = Mathf.Abs(Mathf.Sin(Time.time * pasosPorSegundo * Mathf.PI)) * alturaRebote * rapidez;
+        cuerpo.localPosition = posicionCuerpo + Vector3.up * rebote;
     }
 }

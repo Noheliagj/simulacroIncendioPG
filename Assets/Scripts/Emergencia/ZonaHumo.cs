@@ -19,8 +19,20 @@ public class ZonaHumo : MonoBehaviour
 
     public void Activar()
     {
+        if (bloqueada)
+        {
+            return;
+        }
         activa = true;
     }
+
+    public void Desactivar()
+    {
+        bloqueada = true;
+        activa = false;
+    }
+
+    bool bloqueada;
 
     void OnTriggerStay(Collider otro)
     {

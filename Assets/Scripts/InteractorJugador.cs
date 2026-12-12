@@ -70,8 +70,11 @@ public class InteractorJugador : MonoBehaviour
 
             if (hit.distance < menorDistancia)
             {
+                IInteractable candidato = hit.collider.GetComponentInParent<IInteractable>();
                 menorDistancia = hit.distance;
-                masCercano = hit.collider.GetComponentInParent<IInteractable>();
+                masCercano = (candidato != null && !string.IsNullOrEmpty(candidato.MensajeInteraccion))
+                    ? candidato
+                    : null;
             }
         }
 
