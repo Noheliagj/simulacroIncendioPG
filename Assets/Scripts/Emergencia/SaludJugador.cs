@@ -37,6 +37,24 @@ public class SaludJugador : MonoBehaviour
     {
         tiempoEnLlamas = segundosEnLlamas;
     }
+
+    // Aplica daño continuo por humo. Si el jugador está agachado, reduce el daño en un 75 %.
+    public void AplicarDanoHumo(float danoBasePorSegundo)
+    {
+        if (derrotado)
+        {
+            return;
+        }
+
+        float multiplicador = (controlador != null && controlador.EstaAgachado) ? 0.25f : 1f;
+        vida = Mathf.Max(0f, vida - danoBasePorSegundo * multiplicador * Time.deltaTime);
+        barraVida.value = vida;
+
+        if (vida <= 0f)
+        {
+            Perder();
+        }
+    }
  
     void Update()
     {

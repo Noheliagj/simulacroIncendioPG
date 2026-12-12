@@ -4,7 +4,7 @@ using UnityEngine;
 public class LimiteEscenario : MonoBehaviour
 {
     [SerializeField] ControladorPrimeraPersona controlador;
-    [SerializeField] Bounds limites = new Bounds(new Vector3(9f, 5f, 3f), new Vector3(30f, 20f, 20f));
+    [SerializeField] Bounds limites = new Bounds(new Vector3(-18f, 8f, 2f), new Vector3(120f, 40f, 80f));
 
     Vector3 puntoInicio;
 

@@ -13,23 +13,71 @@ public class Fuego : MonoBehaviour
     [Header("Luz")]
     [SerializeField] float intensidadLuz = 3f;
     [SerializeField] float velocidadParpadeo = 8f;
- 
+
+    [Header("Extinción")]
+    [SerializeField] bool esFuegoPequeno = false;
+    [SerializeField] float segundosParaApagar = 2.5f;
+
     bool encendido;
+    float tiempoRestanteApagado;
+    float factorIntensidad = 1f;
+    Vector3 escalaInicial;
     SaludJugador jugadorDentro;   // el jugador, mientras esté dentro de la zona del fuego
- 
+
+    public bool EsFuegoPequeno => esFuegoPequeno;
+    public bool EstaEncendido => encendido;
+
     void Awake()
     {
+        escalaInicial = transform.localScale;
         luz.enabled = false;
+        tiempoRestanteApagado = segundosParaApagar;
     }
- 
+
     // La llama el evento "Al Iniciar Emergencia" del GestorEmergencia.
     public void Encender()
     {
+        gameObject.SetActive(true);
+        transform.localScale = escalaInicial;
+        factorIntensidad = 1f;
         encendido = true;
+        tiempoRestanteApagado = segundosParaApagar;
         llamas.Play();
         humo.Play();
         luz.enabled = true;
         sonido.Play();
+    }
+
+    // Reduce el fuego progresivamente con el chorro del extintor. Solo apaga focos pequeños.
+    public bool IntentarApagar(float potencia = 1f)
+    {
+        if (!encendido || !esFuegoPequeno)
+        {
+            return false;
+        }
+
+        tiempoRestanteApagado -= potencia * Time.deltaTime;
+        float progreso = segundosParaApagar > 0f ? Mathf.Clamp01(tiempoRestanteApagado / segundosParaApagar) : 0f;
+        factorIntensidad = progreso;
+        transform.localScale = escalaInicial * Mathf.Lerp(0.15f, 1f, progreso);
+
+        if (tiempoRestanteApagado <= 0f)
+        {
+            Apagar();
+        }
+        return true;
+    }
+
+    public void Apagar()
+    {
+        encendido = false;
+        factorIntensidad = 0f;
+        llamas.Stop();
+        humo.Stop();
+        luz.enabled = false;
+        sonido.Stop();
+        jugadorDentro = null;
+        gameObject.SetActive(false);
     }
  
     void Update()
@@ -41,7 +89,7 @@ public class Fuego : MonoBehaviour
  
         // PerlinNoise da números entre 0 y 1 que cambian suave: la luz titila como una llama.
         float ruido = Mathf.PerlinNoise(Time.time * velocidadParpadeo, 0f);
-        luz.intensity = intensidadLuz * (0.6f + 0.4f * ruido);
+        luz.intensity = intensidadLuz * factorIntensidad * (0.6f + 0.4f * ruido);
  
         // Mientras el jugador siga dentro, lo mantiene en llamas.
         if (jugadorDentro != null)
