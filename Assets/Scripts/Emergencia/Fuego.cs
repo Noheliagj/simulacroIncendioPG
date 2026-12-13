@@ -16,7 +16,7 @@ public class Fuego : MonoBehaviour
 
     [Header("Extinción")]
     [SerializeField] bool esFuegoPequeno = false;
-    [SerializeField] float segundosParaApagar = 2.5f;
+    [SerializeField] float segundosParaApagar = 2f;
 
     bool encendido;
     float tiempoRestanteApagado;
@@ -32,11 +32,36 @@ public class Fuego : MonoBehaviour
         escalaInicial = transform.localScale;
         luz.enabled = false;
         tiempoRestanteApagado = segundosParaApagar;
+        ConfigurarParticulas(llamas);
+        ConfigurarParticulas(humo);
+    }
+
+    void Start()
+    {
+        if (esFuegoPequeno)
+        {
+            Encender();
+        }
+    }
+
+    static void ConfigurarParticulas(ParticleSystem ps)
+    {
+        if (ps == null)
+        {
+            return;
+        }
+        var main = ps.main;
+        main.loop = true;
+        main.playOnAwake = true;
     }
 
     // La llama el evento "Al Iniciar Emergencia" del GestorEmergencia.
     public void Encender()
     {
+        if (encendido)
+        {
+            return;
+        }
         gameObject.SetActive(true);
         transform.localScale = escalaInicial;
         factorIntensidad = 1f;
@@ -77,6 +102,7 @@ public class Fuego : MonoBehaviour
         luz.enabled = false;
         sonido.Stop();
         jugadorDentro = null;
+        GestorEvacuacionHUD.Instancia?.MostrarAvisoTemporal("¡Fuego extinguido!", 2.5f);
         gameObject.SetActive(false);
     }
  

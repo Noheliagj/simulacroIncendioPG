@@ -1,6 +1,9 @@
 using UnityEngine;
 
-// Detecta cuando el jugador llega a punto_encuentro tras iniciarse la emergencia para finalizar con éxito.
+// Controla punto_encuentro:
+// - Los NPCs regulares blancos suman +1 a Evacuados al tocar el trigger sin terminar la partida.
+// - Solo el jugador finaliza la simulación al entrar tras iniciarse la alarma,
+//   contabilizando primero cualquier rescatado que aún lo esté siguiendo.
 [RequireComponent(typeof(Collider))]
 public class ZonaMetaEncuentro : MonoBehaviour
 {
@@ -24,6 +27,13 @@ public class ZonaMetaEncuentro : MonoBehaviour
 
     void OnTriggerEnter(Collider otro)
     {
+        PersonaEvacuando npc = otro.GetComponentInParent<PersonaEvacuando>();
+        if (npc != null)
+        {
+            npc.NotificarLlegadaPuntoEncuentro();
+            return;
+        }
+
         if (finalizado)
         {
             return;
@@ -33,9 +43,10 @@ public class ZonaMetaEncuentro : MonoBehaviour
             return;
         }
 
-        if (otro.GetComponent<SaludJugador>() != null || otro.GetComponent<ControladorPrimeraPersona>() != null)
+        if (otro.CompareTag("Player") || otro.GetComponent<ControladorPrimeraPersona>() != null || otro.GetComponent<SaludJugador>() != null)
         {
             finalizado = true;
+            PersonaEvacuando.EntregarSeguidoresEnZona(transform.position);
             GestorEvacuacionHUD.Instancia?.FinalizarSimulacro(true);
         }
     }

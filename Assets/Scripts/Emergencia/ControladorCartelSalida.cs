@@ -1,7 +1,7 @@
 using UnityEngine;
 
-// Controla el Shader Graph SG_MarcadorSalida en los carteles Marcador_Salida
-// entre Normal (0), Emergencia (1) y Bloqueada (2).
+// Mantiene los carteles Marcador_Salida en un color verde sólido y estático permanente
+// tanto antes como durante toda la emergencia.
 public class ControladorCartelSalida : MonoBehaviour
 {
     public enum EstadoSalida
@@ -11,14 +11,12 @@ public class ControladorCartelSalida : MonoBehaviour
         Bloqueada = 2
     }
 
-    static readonly int PropEstado = Shader.PropertyToID("_Estado");
+    static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
+    static readonly int PropEmissionColor = Shader.PropertyToID("_EmissionColor");
+    static readonly Color VerdeEstatico = new Color(0f, 0.9f, 0.25f, 1f);
 
     [SerializeField] Renderer objetivoRenderer;
     [SerializeField] EstadoSalida estadoActual = EstadoSalida.Normal;
-
-    MaterialPropertyBlock mpb;
-    GestorEmergencia gestor;
-    bool emergenciaAplicada;
 
     void Awake()
     {
@@ -26,45 +24,24 @@ public class ControladorCartelSalida : MonoBehaviour
         {
             objetivoRenderer = GetComponent<Renderer>();
         }
-        mpb = new MaterialPropertyBlock();
-        AplicarEstado();
-    }
-
-    void Start()
-    {
-        gestor = FindFirstObjectByType<GestorEmergencia>();
-    }
-
-    void Update()
-    {
-        if (!emergenciaAplicada && gestor != null && gestor.EmergenciaIniciada)
-        {
-            emergenciaAplicada = true;
-            if (estadoActual == EstadoSalida.Normal)
-            {
-                EstablecerEstado(EstadoSalida.Emergencia);
-            }
-        }
+        AplicarVerdeEstatico();
     }
 
     public void EstablecerEstado(EstadoSalida nuevoEstado)
     {
         estadoActual = nuevoEstado;
-        AplicarEstado();
+        AplicarVerdeEstatico();
     }
 
-    void AplicarEstado()
+    void AplicarVerdeEstatico()
     {
         if (objetivoRenderer == null)
         {
             return;
         }
-        if (mpb == null)
-        {
-            mpb = new MaterialPropertyBlock();
-        }
-        objetivoRenderer.GetPropertyBlock(mpb);
-        mpb.SetFloat(PropEstado, (float)estadoActual);
-        objetivoRenderer.SetPropertyBlock(mpb);
+        Material mat = objetivoRenderer.material;
+        mat.EnableKeyword("_EMISSION");
+        mat.SetColor(PropBaseColor, VerdeEstatico);
+        mat.SetColor(PropEmissionColor, VerdeEstatico);
     }
 }

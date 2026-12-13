@@ -28,6 +28,8 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
 
     [Header("Identidad y Referencias")]
     [SerializeField] TipoNPC tipo = TipoNPC.Normal;
+    [SerializeField] string nombreRol = "Persona";
+    [SerializeField] int puntosRescate = 10;
     [SerializeField] Transform puntoEncuentro;
     [SerializeField] Transform cuerpo;
     [SerializeField] float alturaRebote = 0.12f;
@@ -83,6 +85,17 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
         }
     }
 
+    public static void EntregarSeguidoresEnZona(Vector3 centroZona)
+    {
+        foreach (PersonaEvacuando npc in todosNPCs)
+        {
+            if (npc != null && npc.estado == EstadoNPC.SiguiendoJugador)
+            {
+                npc.CompletarEntregaEnZona(centroZona);
+            }
+        }
+    }
+
     NavMeshAgent agente;
     GestorEmergencia gestorEmergencia;
     Vector3 posicionCuerpo;
@@ -96,6 +109,28 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
     bool emergenciaProcesada;
     bool contado;
 
+    public bool EsRescatable => tipo == TipoNPC.Herido;
+    public bool EstaASalvo => estado == EstadoNPC.ASalvo;
+    public string NombreRol => nombreRol;
+    public int PuntosRescate => puntosRescate;
+
+    public Color ObtenerColorDistintivo()
+    {
+        if (cuerpo != null)
+        {
+            Renderer r = cuerpo.GetComponent<Renderer>();
+            if (r != null && r.sharedMaterial != null)
+            {
+                if (r.sharedMaterial.HasProperty("_BaseColor"))
+                {
+                    return r.sharedMaterial.GetColor("_BaseColor");
+                }
+                return r.sharedMaterial.color;
+            }
+        }
+        return Color.yellow;
+    }
+
     public string MensajeInteraccion
     {
         get
@@ -106,7 +141,7 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
             }
             if (estado == EstadoNPC.HeridoEsperando)
             {
-                return "Presiona [E] para rescatar persona herida";
+                return $"Presiona [E] para rescatar a {nombreRol} (+{puntosRescate} pts)";
             }
             return string.Empty;
         }
@@ -145,6 +180,14 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
 
         gestorEmergencia = FindFirstObjectByType<GestorEmergencia>();
         CachearSalidasPlantaBaja();
+
+        if (agente != null && !agente.isOnNavMesh)
+        {
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, 4f, NavMesh.AllAreas))
+            {
+                agente.Warp(navHit.position);
+            }
+        }
 
         Vector2 offset = Random.insideUnitCircle * 3.5f;
         Vector3 basePE = puntoEncuentro != null ? puntoEncuentro.position : new Vector3(-52.7f, 0f, -19.8f);
@@ -319,16 +362,6 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
                 break;
 
             case EstadoNPC.SiguiendoJugador:
-                if (puntoEncuentro != null && Vector3.Distance(transform.position, puntoEncuentro.position) <= radioLlegadaEncuentro + 1f)
-                {
-                    contado = true;
-                    estado = EstadoNPC.ASalvo;
-                    agente.stoppingDistance = 0.5f;
-                    agente.SetDestination(destinoEncuentro);
-                    GestorEvacuacionHUD.Instancia?.NotificarRescatado();
-                    return;
-                }
-
                 if (objetivoJugador != null)
                 {
                     temporizadorSeguir -= Time.deltaTime;
@@ -339,6 +372,47 @@ public class PersonaEvacuando : MonoBehaviour, IInteractable
                     }
                 }
                 break;
+        }
+    }
+
+    public void CompletarEntregaEnZona(Vector3 centroZona)
+    {
+        if (contado || estado != EstadoNPC.SiguiendoJugador)
+        {
+            return;
+        }
+
+        contado = true;
+        estado = EstadoNPC.ASalvo;
+        if (agente != null && agente.isOnNavMesh)
+        {
+            agente.stoppingDistance = 0.4f;
+            Vector2 offset = Random.insideUnitCircle * 2.2f;
+            Vector3 destino = centroZona + new Vector3(offset.x, 0f, offset.y);
+            if (NavMesh.SamplePosition(destino, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+            {
+                agente.SetDestination(hit.position);
+            }
+            else
+            {
+                agente.SetDestination(centroZona);
+            }
+        }
+
+        GestorEvacuacionHUD.Instancia?.NotificarRescatado(puntosRescate, nombreRol);
+    }
+
+    public void NotificarLlegadaPuntoEncuentro()
+    {
+        if (contado || tipo == TipoNPC.Herido)
+        {
+            return;
+        }
+        if (estado == EstadoNPC.EvacuandoHaciaSalida || estado == EstadoNPC.EvacuandoHaciaEncuentro)
+        {
+            contado = true;
+            estado = EstadoNPC.ASalvo;
+            GestorEvacuacionHUD.Instancia?.NotificarEvacuado();
         }
     }
 

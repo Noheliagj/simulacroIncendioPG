@@ -8,12 +8,12 @@ public class PropagacionFuego : MonoBehaviour
     [SerializeField] float intervaloSegundos = 10f;
     [SerializeField] Vector3[] puntosPropagacion = new Vector3[]
     {
-        new Vector3(0f, 0f, 6f),
-        new Vector3(-16f, 0f, 6f),
-        new Vector3(2f, 3.01f, 6f),
-        new Vector3(-24f, 3.01f, 6f),
-        new Vector3(-12f, 6.04f, 6f),
-        new Vector3(-18f, 9.02f, 6f)
+        new Vector3(0f, 3.01f, 6f),
+        new Vector3(-10f, 3.01f, 6f),
+        new Vector3(-20f, 3.01f, 6f),
+        new Vector3(-30f, 3.01f, 6f),
+        new Vector3(-16f, 3.01f, 1.5f),
+        new Vector3(-28f, 3.01f, 11.5f)
     };
 
     bool iniciado;

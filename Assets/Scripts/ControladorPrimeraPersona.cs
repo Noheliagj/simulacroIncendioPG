@@ -38,7 +38,12 @@ public class ControladorPrimeraPersona : MonoBehaviour
 
     void Awake()
     {
+        Time.timeScale = 1f;
         controlador = GetComponent<CharacterController>();
+        if (controlador != null)
+        {
+            controlador.enabled = true;
+        }
         alturaDePie = controlador.height;
         centroDePie = controlador.center;
         if (camara != null)
@@ -48,6 +53,15 @@ public class ControladorPrimeraPersona : MonoBehaviour
         if (indicadorAgachado != null)
         {
             indicadorAgachado.SetActive(false);
+        }
+    }
+
+    void Start()
+    {
+        Time.timeScale = 1f;
+        if (controlador != null)
+        {
+            controlador.enabled = true;
         }
     }
 
@@ -148,13 +162,39 @@ public class ControladorPrimeraPersona : MonoBehaviour
 
     void Mover()
     {
-        Vector2 entrada = accionMover.action.ReadValue<Vector2>();
+        Vector2 entrada = Vector2.zero;
+        if (Keyboard.current != null)
+        {
+            if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) entrada.y += 1f;
+            if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) entrada.y -= 1f;
+            if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) entrada.x += 1f;
+            if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) entrada.x -= 1f;
+        }
+        if (entrada.sqrMagnitude < 0.01f && accionMover != null && accionMover.action != null)
+        {
+            entrada = accionMover.action.ReadValue<Vector2>();
+        }
+        if (entrada.sqrMagnitude > 1f)
+        {
+            entrada.Normalize();
+        }
+
+        bool corriendo = (Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed))
+            || (accionCorrer != null && accionCorrer.action != null && accionCorrer.action.IsPressed());
+
         float velocidad = agachado
             ? velocidadAgachado
-            : (accionCorrer.action.IsPressed() ? velocidadCorrer : velocidadCaminar);
+            : (corriendo ? velocidadCorrer : velocidadCaminar);
 
-        // Convierte la tecla pulsada en una dirección según hacia dónde mira el jugador.
-        Vector3 direccion = transform.right * entrada.x + transform.forward * entrada.y;
+        // Calcula el vector de movimiento relativo a la cámara del jugador en el plano horizontal.
+        Vector3 adelante = camara != null ? camara.forward : transform.forward;
+        Vector3 derecha = camara != null ? camara.right : transform.right;
+        adelante.y = 0f;
+        derecha.y = 0f;
+        if (adelante.sqrMagnitude > 0.0001f) adelante.Normalize();
+        if (derecha.sqrMagnitude > 0.0001f) derecha.Normalize();
+
+        Vector3 direccion = derecha * entrada.x + adelante * entrada.y;
         Vector3 movimiento = direccion * velocidad;
 
         // La gravedad acumula velocidad hacia abajo mientras el jugador no toca el suelo.

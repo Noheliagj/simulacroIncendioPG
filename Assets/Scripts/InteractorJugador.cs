@@ -8,6 +8,7 @@ public class InteractorJugador : MonoBehaviour
     [Header("Detección")]
     [SerializeField] Transform camara;
     [SerializeField] float distanciaInteraccion = 3.5f;
+    [SerializeField] float radioDeteccion = 0.25f;
     [SerializeField] LayerMask capasInteractuables = ~0;
     [SerializeField] InputActionReference accionInteractuar;
 
@@ -17,6 +18,8 @@ public class InteractorJugador : MonoBehaviour
 
     readonly RaycastHit[] impactos = new RaycastHit[8];
     IInteractable interactuableActual;
+
+    public bool TieneInteractuable => interactuableActual != null;
 
     void Awake()
     {
@@ -49,8 +52,9 @@ public class InteractorJugador : MonoBehaviour
             return;
         }
 
-        int cantidad = Physics.RaycastNonAlloc(
+        int cantidad = Physics.SphereCastNonAlloc(
             camara.position,
+            radioDeteccion,
             camara.forward,
             impactos,
             distanciaInteraccion,

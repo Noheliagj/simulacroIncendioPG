@@ -11,6 +11,8 @@ public class GestorEvacuacionHUD : MonoBehaviour
     [SerializeField] TMP_Text textoTiempo;
     [SerializeField] TMP_Text textoEvacuados;
     [SerializeField] TMP_Text textoRescatados;
+    [SerializeField] TMP_Text textoPuntaje;
+    [SerializeField] TMP_Text textoConfirmacionRescate;
 
     [Header("Pantalla Final de Resultados")]
     [SerializeField] GameObject panelResultados;
@@ -18,12 +20,22 @@ public class GestorEvacuacionHUD : MonoBehaviour
     [SerializeField] TMP_Text textoResultadoTiempo;
     [SerializeField] TMP_Text textoResultadoEvacuados;
     [SerializeField] TMP_Text textoResultadoRescatados;
+    [SerializeField] TMP_Text textoResultadoPuntaje;
     [SerializeField] TMP_Text textoResultadoSalud;
+
+    [Header("Pantalla de Muerte")]
+    [SerializeField] GameObject panelMuerte;
+    [SerializeField] TMP_Text textoTituloMuerte;
+    [SerializeField] TMP_Text textoMotivoMuerte;
+    [SerializeField] TMP_Text textoPuntajeMuerte;
+
+    const int PuntajeMaximo = 100;
 
     int evacuados;
     int totalEvacuables;
     int rescatados;
     int totalRescatables;
+    int puntajeTotal;
     float tiempoTranscurrido;
     bool simulacroTerminado;
 
@@ -34,6 +46,14 @@ public class GestorEvacuacionHUD : MonoBehaviour
         if (panelResultados != null)
         {
             panelResultados.SetActive(false);
+        }
+        if (panelMuerte != null)
+        {
+            panelMuerte.SetActive(false);
+        }
+        if (textoConfirmacionRescate != null)
+        {
+            textoConfirmacionRescate.gameObject.SetActive(false);
         }
         ActualizarUI();
     }
@@ -67,10 +87,78 @@ public class GestorEvacuacionHUD : MonoBehaviour
         ActualizarUI();
     }
 
-    public void NotificarRescatado()
+    public void NotificarRescatado(int puntos = 0, string nombreRol = "")
     {
         rescatados++;
+        puntajeTotal += puntos;
         ActualizarUI();
+        MostrarConfirmacionRescate(puntos, nombreRol);
+    }
+
+    void MostrarConfirmacionRescate(int puntos, string nombreRol)
+    {
+        string detalle = string.IsNullOrEmpty(nombreRol) ? "" : $" ({nombreRol})";
+        MostrarAvisoTemporal($"¡Rescate completado!{detalle} +{puntos} pts", 3f);
+    }
+
+    public void MostrarAvisoTemporal(string mensaje, float duracion = 2.5f)
+    {
+        if (textoConfirmacionRescate == null)
+        {
+            return;
+        }
+        StopCoroutine(nameof(OcultarConfirmacionCorrutina));
+        textoConfirmacionRescate.text = mensaje;
+        textoConfirmacionRescate.gameObject.SetActive(true);
+        StartCoroutine(OcultarConfirmacionCorrutina(duracion));
+    }
+
+    System.Collections.IEnumerator OcultarConfirmacionCorrutina(float duracion)
+    {
+        yield return new WaitForSeconds(duracion);
+        if (textoConfirmacionRescate != null)
+        {
+            textoConfirmacionRescate.gameObject.SetActive(false);
+        }
+    }
+
+    public void MostrarPantallaMuerte(string motivo)
+    {
+        if (simulacroTerminado)
+        {
+            return;
+        }
+
+        if (panelMuerte == null)
+        {
+            FinalizarSimulacro(false);
+            return;
+        }
+
+        simulacroTerminado = true;
+        Time.timeScale = 0f;
+
+        ControladorPrimeraPersona controlador = FindFirstObjectByType<ControladorPrimeraPersona>();
+        if (controlador != null)
+        {
+            controlador.enabled = false;
+        }
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        panelMuerte.SetActive(true);
+        if (textoTituloMuerte != null)
+        {
+            textoTituloMuerte.text = "HAS MUERTO";
+        }
+        if (textoMotivoMuerte != null)
+        {
+            textoMotivoMuerte.text = string.IsNullOrEmpty(motivo) ? "Fuiste alcanzado por el fuego o el humo" : motivo;
+        }
+        if (textoPuntajeMuerte != null)
+        {
+            textoPuntajeMuerte.text = $"Puntaje alcanzado: {puntajeTotal} / {PuntajeMaximo} pts";
+        }
     }
 
     public void FinalizarSimulacro(bool exito)
@@ -114,6 +202,10 @@ public class GestorEvacuacionHUD : MonoBehaviour
         {
             textoResultadoRescatados.text = $"Personas rescatadas: {rescatados} / {totalRescatables}";
         }
+        if (textoResultadoPuntaje != null)
+        {
+            textoResultadoPuntaje.text = $"Puntaje Total: {puntajeTotal} / {PuntajeMaximo} pts";
+        }
 
         SaludJugador salud = FindFirstObjectByType<SaludJugador>();
         float pctSalud = (salud != null && salud.VidaMaxima > 0f)
@@ -142,6 +234,10 @@ public class GestorEvacuacionHUD : MonoBehaviour
         if (textoRescatados != null)
         {
             textoRescatados.text = $"Rescatados: {rescatados} / {totalRescatables}";
+        }
+        if (textoPuntaje != null)
+        {
+            textoPuntaje.text = $"Puntaje: {puntajeTotal} / {PuntajeMaximo} pts";
         }
     }
 

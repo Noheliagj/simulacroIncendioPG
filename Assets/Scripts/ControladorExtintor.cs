@@ -22,14 +22,19 @@ public class ControladorExtintor : MonoBehaviour
     [Header("Extinción")]
     [SerializeField] float cargaMaxima = 100f;
     [SerializeField] float consumoPorSegundo = 12f;
-    [SerializeField] float alcanceChorro = 4.2f;
+    [SerializeField] float alcanceChorro = 5.5f;
     [SerializeField] float radioChorro = 0.6f;
     [SerializeField] float potenciaExtintor = 1f;
 
     readonly RaycastHit[] impactos = new RaycastHit[16];
+    readonly Collider[] cercanos = new Collider[16];
     bool tieneExtintor;
     bool estabaDisparando;
+    bool apuntandoAFuego;
     float cargaActual;
+
+    public bool TieneExtintor => tieneExtintor;
+    public bool ApuntandoAFuego => apuntandoAFuego;
 
     void Awake()
     {
@@ -39,14 +44,21 @@ public class ControladorExtintor : MonoBehaviour
         }
         if (particulasEspuma != null)
         {
-            var main = particulasEspuma.main;
-            main.loop = true;
+            ConfigurarParticulasEspuma();
             particulasEspuma.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
         if (panelExtintor != null)
         {
             panelExtintor.SetActive(false);
         }
+    }
+
+    void ConfigurarParticulasEspuma()
+    {
+        var main = particulasEspuma.main;
+        main.loop = true;
+        main.startColor = Color.white;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
     }
 
     void OnEnable()
@@ -69,8 +81,7 @@ public class ControladorExtintor : MonoBehaviour
         }
         if (particulasEspuma != null)
         {
-            var main = particulasEspuma.main;
-            main.loop = true;
+            ConfigurarParticulasEspuma();
         }
         if (panelExtintor != null)
         {
@@ -84,6 +95,7 @@ public class ControladorExtintor : MonoBehaviour
     {
         if (!tieneExtintor || (controladorJugador != null && !controladorJugador.enabled))
         {
+            apuntandoAFuego = false;
             if (estabaDisparando)
             {
                 DetenerEspuma();
@@ -91,6 +103,8 @@ public class ControladorExtintor : MonoBehaviour
             }
             return;
         }
+
+        apuntandoAFuego = DetectarFuegoEnMira();
 
         bool disparando = ManteniendoDisparo() && cargaActual > 0f;
         if (disparando)
@@ -127,8 +141,7 @@ public class ControladorExtintor : MonoBehaviour
     {
         if (particulasEspuma != null)
         {
-            var main = particulasEspuma.main;
-            main.loop = true;
+            ConfigurarParticulasEspuma();
             particulasEspuma.Play(true);
         }
     }
@@ -141,11 +154,81 @@ public class ControladorExtintor : MonoBehaviour
         }
     }
 
+    bool DetectarFuegoEnMira()
+    {
+        if (camara == null || cargaActual <= 0f)
+        {
+            return false;
+        }
+
+        int cantidadCercanos = Physics.OverlapSphereNonAlloc(
+            camara.position + camara.forward * 1.1f,
+            radioChorro * 1.5f,
+            cercanos,
+            ~0,
+            QueryTriggerInteraction.Collide);
+
+        for (int i = 0; i < cantidadCercanos; i++)
+        {
+            Collider col = cercanos[i];
+            if (col == null || col.transform.IsChildOf(transform)) continue;
+            Fuego fuego = col.GetComponentInParent<Fuego>();
+            if (fuego != null && fuego.EstaEncendido && fuego.EsFuegoPequeno)
+            {
+                return true;
+            }
+        }
+
+        int cantidad = Physics.SphereCastNonAlloc(
+            camara.position,
+            radioChorro,
+            camara.forward,
+            impactos,
+            alcanceChorro,
+            ~0,
+            QueryTriggerInteraction.Collide);
+
+        for (int i = 0; i < cantidad; i++)
+        {
+            RaycastHit hit = impactos[i];
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
+            Fuego fuego = hit.collider.GetComponentInParent<Fuego>();
+            if (fuego != null && fuego.EstaEncendido && fuego.EsFuegoPequeno)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     void AplicarChorroAlFuego()
     {
         if (camara == null)
         {
             return;
+        }
+
+        int cantidadCercanos = Physics.OverlapSphereNonAlloc(
+            camara.position + camara.forward * 1.1f,
+            radioChorro * 1.5f,
+            cercanos,
+            ~0,
+            QueryTriggerInteraction.Collide);
+
+        for (int i = 0; i < cantidadCercanos; i++)
+        {
+            Collider col = cercanos[i];
+            if (col == null || col.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            Fuego fuego = col.GetComponentInParent<Fuego>();
+            if (fuego != null)
+            {
+                fuego.IntentarApagar(potenciaExtintor);
+            }
         }
 
         int cantidad = Physics.SphereCastNonAlloc(

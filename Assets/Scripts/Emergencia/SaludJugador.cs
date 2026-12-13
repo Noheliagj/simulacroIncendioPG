@@ -23,6 +23,7 @@ public class SaludJugador : MonoBehaviour
     float vida;
     float tiempoEnLlamas;   // segundos que le quedan ardiendo
     bool derrotado;
+    string motivoMuerte = "Fuiste alcanzado por el fuego o el humo";
 
     public float VidaActual => vida;
     public float VidaMaxima => vidaMaxima;
@@ -39,6 +40,7 @@ public class SaludJugador : MonoBehaviour
     public void Prender()
     {
         tiempoEnLlamas = segundosEnLlamas;
+        motivoMuerte = "Fuiste alcanzado por el fuego";
     }
 
     // Aplica daño continuo por humo. Si el jugador está agachado, reduce el daño en un 75 %.
@@ -49,6 +51,7 @@ public class SaludJugador : MonoBehaviour
             return;
         }
 
+        motivoMuerte = "Fuiste intoxicado por el humo";
         float multiplicador = (controlador != null && controlador.EstaAgachado) ? 0.25f : 1f;
         vida = Mathf.Max(0f, vida - danoBasePorSegundo * multiplicador * Time.deltaTime);
         barraVida.value = vida;
@@ -122,8 +125,11 @@ public class SaludJugador : MonoBehaviour
         controlador.enabled = false;   // ya no se mueve, y su OnDisable libera el ratón
         llamasEnVista.Stop();
         sonidoQuemadura.Stop();
-        mensajeFinal.SetActive(true);
-        GestorEvacuacionHUD.Instancia?.FinalizarSimulacro(false);
-        Debug.Log("El jugador se quemó.");
+        if (mensajeFinal != null)
+        {
+            mensajeFinal.SetActive(false);
+        }
+        GestorEvacuacionHUD.Instancia?.MostrarPantallaMuerte(motivoMuerte);
+        Debug.Log("El jugador murió: " + motivoMuerte);
     }
 }
